@@ -13,7 +13,13 @@ from unittest.mock import patch
 
 import pytest
 
-from pipecat.frames.frames import Frame, InputAudioRawFrame, InterruptionFrame
+from pipecat.frames.frames import (
+    Frame,
+    InputAudioRawFrame,
+    InterruptionFrame,
+    TextFrame,
+    TTSAudioRawFrame,
+)
 from pipecat.services.xai.realtime.events import (
     AudioConfiguration,
     AudioOutput,
@@ -66,9 +72,13 @@ def _server(*, ready: bool = True) -> FakeRealtimeServer:
     )
 
 
-async def _run(service: GrokRealtimeLLMService, server: FakeRealtimeServer, *frames: Frame):
+async def _run(
+    service: GrokRealtimeLLMService, server: FakeRealtimeServer, *frames: Frame
+) -> tuple[list[Frame], list[Frame]]:
     # Give the session time to be set up before the frames.
-    await run_realtime(service, server, [SleepFrame(sleep=0.05), *frames, SleepFrame(sleep=0.05)])
+    return await run_realtime(
+        service, server, [SleepFrame(sleep=0.05), *frames, SleepFrame(sleep=0.05)]
+    )
 
 
 async def _while_connected(
@@ -133,13 +143,57 @@ async def test_server_vad_interruption_cancels_without_clearing_input():
 
 
 @pytest.mark.asyncio
-async def test_manual_turn_interruption_clears_and_cancels():
+async def test_manual_turn_interruption_preserves_the_interrupting_user_audio():
     service = _make_service(server_vad=False)
-    server = _server(ready=False)
+    server = _server()
 
-    await _run(service, server, InterruptionFrame())
+    await _run(service, server, _audio_frame(), InterruptionFrame())
 
-    assert server.sent_types(APPEND, CLEAR, CANCEL) == [CLEAR, CANCEL]
+    assert server.sent_types(APPEND, CLEAR, CANCEL) == [APPEND, CANCEL]
+
+
+@pytest.mark.asyncio
+async def test_late_cancelled_audio_and_transcript_cannot_restart_playback():
+    service = _make_service(
+        server_vad=True,
+        audio=AudioConfiguration(output=AudioOutput(format=PCMAudioFormat(rate=24000))),
+    )
+    server = _server()
+
+    def audio(response_id: str) -> dict[str, Any]:
+        return {
+            "type": "response.output_audio.delta",
+            "response_id": response_id,
+            "item_id": f"audio-{response_id}",
+            "output_index": 0,
+            "content_index": 0,
+            "delta": base64.b64encode(bytes(960)).decode(),
+        }
+
+    stale_transcript = {
+        "type": "response.output_audio_transcript.delta",
+        "response_id": "response-a",
+        "item_id": "audio-response-a",
+        "output_index": 0,
+        "content_index": 0,
+        "delta": "Stale response.",
+    }
+
+    down, _ = await _run(
+        service,
+        server,
+        ServerEventFrame(audio("response-a")),
+        SleepFrame(sleep=0.05),
+        InterruptionFrame(),
+        SleepFrame(sleep=0.05),
+        ServerEventFrame(audio("response-a")),
+        ServerEventFrame(stale_transcript),
+        SleepFrame(sleep=0.05),
+        ServerEventFrame(audio("response-b")),
+    )
+
+    assert len([f for f in down if isinstance(f, TTSAudioRawFrame)]) == 2
+    assert not [f for f in down if isinstance(f, TextFrame) and "Stale response." in f.text]
 
 
 @pytest.mark.asyncio

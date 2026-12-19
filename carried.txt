@@ -22,6 +22,7 @@ regressions pass on an official release.
 
 LiveKit output pacing is opt-in and keeps its sample clock across queue clears.
 https://github.com/pipecat-ai/pipecat/issues/6493
+Output-clock tests use the v1.19.0 write_frame entry point.
 Remove after an official release passes output-clock and receiver-alignment checks.
 
 Generic media CI supports these runtime carries.

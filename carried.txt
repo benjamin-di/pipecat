@@ -1,0 +1,28 @@
+Upstream baseline: pipecat-ai/pipecat v1.19.0
+Baseline commit: a354ccace26507d6b9d7f6602e6c38562ae79703
+
+Release v1.19.0 includes #7210's observable native LiveKit DTMF error handling.
+Its canonical commit 9c65e62b4746249af58013f5bb2c28dadce03369 is an ancestor, so
+the narrow LiveKit DTMF client/transport carry has been removed.
+
+Continuous recording sample clocks: retain unmatched samples across flushes,
+without interpreting delivery jitter as silence. Issue:
+https://github.com/pipecat-ai/pipecat/issues/6492
+Remove after the sample-clock regressions pass on an official release.
+
+Interruption isolation: preserve interrupting input and suppress cancelled output.
+https://github.com/pipecat-ai/pipecat/issues/6491
+Remove after the interrupted-output regressions pass on an official release.
+
+Manual turns depend on interruption isolation. Retain explicit null turn detection,
+commit/tool ordering, ignored-commit recovery, late-acknowledgement handling,
+context-free manual turns, and client_controlled session/commit handling.
+Remove after the manual-turn, resumed-input, client_controlled, and recovery
+regressions pass on an official release.
+
+LiveKit output pacing is opt-in and keeps its sample clock across queue clears.
+https://github.com/pipecat-ai/pipecat/issues/6493
+Remove after an official release passes output-clock and receiver-alignment checks.
+
+Generic media CI supports these runtime carries.
+No application prompts, credentials, deployment configuration or call data are carried.

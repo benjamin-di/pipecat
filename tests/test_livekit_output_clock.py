@@ -68,7 +68,7 @@ class TestLiveKitOutputClock(unittest.IsolatedAsyncioTestCase):
             for index in range(6000):
                 if index % 500 == 0:
                     native.clear()
-                self.assertTrue(await output.write_audio_frame(frame))
+                self.assertTrue(await output.write_frame(frame))
                 if index % 500 == 499:
                     offsets.append((index + 1) * 0.02 - (clock.now - 10))
         self.assertEqual(native.clear_count, 12)
@@ -83,12 +83,12 @@ class TestLiveKitOutputClock(unittest.IsolatedAsyncioTestCase):
             patch("pipecat.transports.livekit.transport.time", clock, create=True),
             patch("pipecat.transports.livekit.transport.asyncio.sleep", clock.sleep),
         ):
-            await output.write_audio_frame(frame)
+            await output.write_frame(frame)
             clock.now += 30
             resumed = clock.now
-            await output.write_audio_frame(frame)
+            await output.write_frame(frame)
             self.assertLess(clock.now - resumed, 0.005)
-            await output.write_audio_frame(frame)
+            await output.write_frame(frame)
             self.assertAlmostEqual(clock.now - resumed, 0.021)
         self.assertEqual(native.writes, 3)
 
@@ -100,7 +100,7 @@ class TestLiveKitOutputClock(unittest.IsolatedAsyncioTestCase):
             patch("pipecat.transports.livekit.transport.time", clock, create=True),
             patch("pipecat.transports.livekit.transport.asyncio.sleep", clock.sleep),
         ):
-            await output.write_audio_frame(frame)
+            await output.write_frame(frame)
             reserved = output._audio_next_write
 
             async def cancelled(delay):
@@ -108,10 +108,10 @@ class TestLiveKitOutputClock(unittest.IsolatedAsyncioTestCase):
 
             with patch("pipecat.transports.livekit.transport.asyncio.sleep", cancelled):
                 with self.assertRaises(asyncio.CancelledError):
-                    await output.write_audio_frame(frame)
+                    await output.write_frame(frame)
             self.assertEqual(native.writes, 1)
             self.assertEqual(output._audio_next_write, reserved)
-            await output.write_audio_frame(frame)
+            await output.write_frame(frame)
         self.assertEqual(native.writes, 2)
 
     async def test_pacing_is_opt_in(self):
@@ -121,7 +121,7 @@ class TestLiveKitOutputClock(unittest.IsolatedAsyncioTestCase):
             patch("pipecat.transports.livekit.transport.time", clock, create=True),
             patch("pipecat.transports.livekit.transport.asyncio.sleep", clock.sleep),
         ):
-            await output.write_audio_frame(
+            await output.write_frame(
                 OutputAudioRawFrame(audio=bytes(960), sample_rate=24000, num_channels=1)
             )
         self.assertIsNone(output._audio_next_write)
